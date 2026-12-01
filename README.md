@@ -87,7 +87,18 @@ Cientos de frases que dependen de lo que esté haciendo, del disfraz que lleve, 
 
 ## Instalación
 
-Solo necesitas **Windows 10 u 11** y **Python 3.9 o superior** (con tkinter, que viene incluido en el instalador oficial). No hay que instalar nada más.
+### Opción fácil: descargar `Clawd.exe`
+
+Descarga **`Clawd.exe`** de la [última versión](https://github.com/UnaPinyaMas/clawd-mascota/releases/latest) y ábrelo. No hace falta instalar nada.
+
+> [!NOTE]
+> Como el `.exe` no está firmado, la primera vez Windows puede mostrar *"Windows protegió su PC"*. Pulsa **Más información → Ejecutar de todas formas**.
+
+Si pones un `frases.txt` en la misma carpeta que el `.exe`, Clawd usará tus frases.
+
+### Opción para curiosos: desde el código
+
+Necesitas **Windows 10 u 11** y **Python 3.9 o superior** (con tkinter, que viene incluido en el instalador oficial). No hay que instalar nada más.
 
 ```powershell
 git clone https://github.com/UnaPinyaMas/clawd-mascota.git

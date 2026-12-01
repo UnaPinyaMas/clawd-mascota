@@ -20,6 +20,8 @@ from tkinter import simpledialog
 import sistema as so
 
 SCRIPT = str(Path(__file__).resolve())
+RECURSOS = Path(getattr(sys, "_MEIPASS", Path(SCRIPT).parent))       # en el .exe: archivos empaquetados dentro
+CARPETA = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(SCRIPT).parent  # donde está el .exe
 
 # ---------- medidas ----------
 # Coordenadas locales en "celdas" (1 celda = PX píxeles): el cuerpo ocupa y 0..7, las patas 7..9
@@ -136,7 +138,8 @@ FRASES = [
     "Bonito día para compilar.",
 ]
 try:  # más frases en frases.txt: una por línea; las vacías y las que empiezan por # se ignoran
-    FRASES += [l.strip() for l in Path(SCRIPT).with_name("frases.txt").read_text(encoding="utf-8").splitlines()
+    _frases = CARPETA / "frases.txt" if (CARPETA / "frases.txt").exists() else RECURSOS / "frases.txt"
+    FRASES += [l.strip() for l in _frases.read_text(encoding="utf-8").splitlines()
                if l.strip() and not l.startswith("#")]
 except OSError:
     pass
@@ -488,7 +491,7 @@ class Clawd:
         self.medidor_cpu = so.MedidorCPU()
         self.t_sondeo_ventanas = self.t_sondeo_pc = 0.0
         try:
-            self.bandeja = so.Bandeja(Path(SCRIPT).with_name("clawd.ico"), "Clawd", self.abrir_menu_bandeja)
+            self.bandeja = so.Bandeja(RECURSOS / "clawd.ico", "Clawd", self.abrir_menu_bandeja)
         except OSError:
             self.bandeja = None
         self.root.after(1500, self.saludo_inicial)

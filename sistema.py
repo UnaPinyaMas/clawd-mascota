@@ -230,6 +230,8 @@ _NOMBRE = "ClawdMascota"
 
 
 def comando_arranque(script):
+    if getattr(sys, "frozen", False):                # Clawd.exe: se arranca a sí mismo
+        return f'"{sys.executable}"'
     exe = Path(sys.executable)
     pyw = exe.with_name("pythonw.exe")
     return f'"{pyw if pyw.exists() else exe}" "{script}"'
