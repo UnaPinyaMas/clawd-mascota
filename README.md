@@ -11,6 +11,7 @@ Pasea, trepa por las paredes, se cuelga de telarañas, se disfraza, juega contig
 ![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Sin dependencias](https://img.shields.io/badge/dependencias-ninguna-D97757?style=flat-square)
 ![60 fps](https://img.shields.io/badge/animaci%C3%B3n-60%20fps-F2C14E?style=flat-square)
+![Licencia GPL v3](https://img.shields.io/badge/licencia-GPL%20v3-6BBF59?style=flat-square)
 
 <img src="assets/demo.gif" width="420" alt="Clawd andando, programando, haciendo hula-hoop, bailando, haciendo ejercicio, tomando café, escondiéndose en una caja, comiendo una galleta, viendo una peli, disfrazándose y durmiendo">
 
@@ -151,6 +152,10 @@ flowchart LR
 | [`sistema.py`](sistema.py) | Lo que habla con Windows: ventanas, ratón, apps, bandeja, arranque |
 | [`frases.txt`](frases.txt) | Frases generales, fáciles de editar |
 | `clawd.ico` | Icono de la bandeja |
+
+## Licencia
+
+© 2026 Piña. Publicado bajo la [GNU GPL v3](LICENSE): puedes usarlo, modificarlo y compartirlo, siempre que lo que distribuyas basado en él también sea GPL y con su código abierto.
 
 ---
 
