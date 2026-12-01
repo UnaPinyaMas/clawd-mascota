@@ -1,0 +1,157 @@
+# Frases de Clawd: una por línea. Las líneas que empiezan por # y las vacías se ignoran.
+# Se suman a las que ya trae el código. Reinicia Clawd para que lea los cambios.
+
+# --- Saludos y charla ---
+¡Hola! ¿Qué tal va el día?
+¿Me has echado de menos?
+Aquí estoy, vigilando el escritorio.
+Hoy me siento especialmente naranja.
+¿Sabías que tengo cuatro patas y cero prisas?
+Me gusta cuando me miras.
+¿Jugamos a algo?
+Estoy pensando… no, nada.
+¿Qué hay para cenar?
+Si necesitas algo, silba.
+Tengo un buen presentimiento sobre hoy.
+¿Has visto qué día hace fuera?
+Me aburro un poquito.
+¿Y si hacemos algo divertido?
+No me hagas caso, solo paseo.
+Paseando, que es gerundio.
+¿Te cuento un secreto? No tengo secretos.
+Soy pequeño pero matón.
+Esto de ser una mascota es un trabajo a tiempo completo.
+Hoy toca ser productivo. O no. Ya veremos.
+
+# --- Ánimos ---
+¡Tú puedes!
+Vas muy bien, sigue así.
+Paso a paso se llega lejos.
+Hoy es un buen día para terminar algo.
+Lo difícil es empezar. Ya has empezado.
+Un error más es un error menos.
+Respira hondo. Ya está.
+Nadie lo hace perfecto a la primera.
+Si fuera fácil, ya estaría hecho.
+Eso que estás haciendo va a quedar genial.
+Confía en el proceso.
+Mejor hecho que perfecto.
+Cada línea cuenta.
+Estoy orgulloso de ti.
+Ánimo, que queda menos.
+
+# --- Cuidados ---
+¿Has comido algo?
+Bebe agua, que se te olvida.
+Parpadea. Tus ojos te lo agradecerán.
+Mira algo lejano durante veinte segundos.
+Endereza la espalda, que te estoy viendo.
+¿Hace cuánto que no te levantas?
+Un paseíto te vendría bien.
+Estira los brazos. Así, muy bien.
+Hidratación ante todo.
+No te olvides de descansar.
+Una fruta nunca viene mal.
+Relaja los hombros.
+¿Has dormido bien esta noche?
+Si estás cansado, para un rato.
+
+# --- Programación ---
+¿Has probado a apagarlo y encenderlo?
+Seguro que es un punto y coma.
+Funciona en mi máquina.
+Los bugs también tienen sentimientos.
+Ese código pide a gritos un comentario.
+Commit pequeño, commit feliz.
+¿Has hecho copia de seguridad?
+El que no testea, no duerme tranquilo.
+Nombra bien las variables, por favor.
+Ctrl+S. Por si acaso.
+No es un bug, es una característica.
+¿Y si lo lees en voz alta? A veces ayuda.
+Ese error tiene pinta de ser una tontería.
+Un print bien puesto lo arregla todo.
+La documentación te espera.
+Refactorizar también es avanzar.
+Menos código, menos bugs.
+¿Lo has probado de verdad?
+Ojo con los índices, que empiezan en cero.
+Recuerda hacer push antes de irte.
+El que espera, compila.
+
+# --- Sobre sí mismo ---
+Tengo pinzas, pero soy pacífico.
+Mis patas son de cangrejo, mi corazón de oro.
+Soy un píxel con actitud.
+No soy un cangrejo. Bueno, un poco.
+Me hicieron con cuadraditos y mucho cariño.
+Mido unos pocos píxeles y tengo grandes sueños.
+Algún día escalaré el monitor entero.
+Mi color favorito es el naranja. Sorpresa.
+Me encanta mi barra de tareas.
+Este es mi sitio favorito del escritorio.
+A veces me pregunto qué hay detrás de las ventanas.
+Si me arrastras, me mareo un poco.
+Soy más rápido de lo que parezco.
+No tengo boca, pero tengo opiniones.
+Vivo encima de tu barra de tareas y no pago alquiler.
+Mis antepasados eran sprites de 8 bits.
+
+# --- Humor ---
+¿Qué le dice un píxel a otro? Nos vemos en pantalla.
+Me he comido un byte. Estaba rico.
+Tengo hambre de datos.
+He contado tus ventanas. Son muchas.
+Si fuera un gato, tiraría algo de la mesa.
+Hoy no soy persona. Nunca lo he sido.
+Me he perdido. Ah, no, estoy aquí.
+Estoy en modo ahorro de energía.
+¿Quién ha movido mi barra de tareas?
+Soy un experto en hacer como que trabajo.
+Me han dicho que soy adorable. Lo confirmo.
+Prometo no comerme tus archivos.
+No toques ese botón. Es broma, tócalo.
+¿Eso era un fondo de pantalla nuevo?
+Cuidado, que muerdo. Es mentira.
+Voy a hacer como que no he visto eso.
+¿Me ha parecido oír una notificación?
+Si me pierdo, búscame en la esquina.
+Me encanta el sonido del teclado.
+¡Clic, clac, clic! Qué música tan bonita.
+
+# --- Curiosidades ---
+Los pulpos tienen tres corazones.
+Los cangrejos pueden andar hacia delante, pero prefieren de lado.
+La miel no caduca nunca.
+Un día en Venus dura más que un año en Venus.
+Las nutrias se dan la mano para dormir.
+Los flamencos son rosas por lo que comen.
+El primer bug informático fue una polilla de verdad.
+Hay más estrellas que granos de arena en la Tierra.
+Los caracoles pueden dormir tres años.
+Las vacas tienen mejores amigas.
+El corazón de una ballena azul es enorme.
+Los pingüinos regalan piedras a su pareja.
+
+# --- Momentos del día ---
+Un café y a por todas.
+Esta hora es perfecta para concentrarse.
+¿Ya es la hora de comer?
+La tarde se presta a una siesta.
+Qué bien se está aquí.
+Me gusta esta luz.
+Hoy el tiempo vuela.
+¿Cuánto falta para el finde?
+Los lunes son para valientes.
+Los viernes tienen algo especial.
+¿Planes para el fin de semana?
+
+# --- Cariño ---
+Me alegro de estar aquí contigo.
+Eres mi humano favorito.
+Gracias por dejarme vivir en tu pantalla.
+Juntos somos un equipo.
+Me caes muy bien.
+Si te sientes solo, aquí estoy.
+Un abrazo pixelado para ti.
+Eres más majo que un píxel.
