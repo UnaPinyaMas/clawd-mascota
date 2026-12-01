@@ -324,10 +324,11 @@ _MSG_BANDEJA = 0x8001                                # WM_APP + 1
 
 
 class Bandeja:
-    """Icono junto al reloj. Los clics llegan por el bucle de mensajes de Tk (mismo hilo)."""
+    """Icono junto al reloj. Un clic solo deja `clic_pendiente` a True: abrir un menú de Tk aquí dentro
+    (en mitad del aviso de Windows) cuelga Python al elegir una opción, así que lo abre el bucle de Clawd."""
 
-    def __init__(self, ruta_icono, tip, al_hacer_clic):
-        self.al_hacer_clic = al_hacer_clic
+    def __init__(self, ruta_icono, tip):
+        self.clic_pendiente = False
         self._proc = _WNDPROC(self._wndproc)        # hay que guardarlo para que no lo borre el recolector
         hinst = kernel32.GetModuleHandleW(None)
         wc = _WNDCLASSW()
@@ -352,7 +353,7 @@ class Bandeja:
         try:
             if msg == _MSG_BANDEJA and (lp & 0xFFFF) in (0x0202, 0x0205):   # botón izquierdo o derecho soltado
                 user32.SetForegroundWindow(hwnd)
-                self.al_hacer_clic()
+                self.clic_pendiente = True
                 return 0
             if msg == self._msg_barra:
                 shell32.Shell_NotifyIconW(0, ctypes.byref(self.nid))

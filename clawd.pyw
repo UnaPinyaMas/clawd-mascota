@@ -491,7 +491,7 @@ class Clawd:
         self.medidor_cpu = so.MedidorCPU()
         self.t_sondeo_ventanas = self.t_sondeo_pc = 0.0
         try:
-            self.bandeja = so.Bandeja(RECURSOS / "clawd.ico", "Clawd", self.abrir_menu_bandeja)
+            self.bandeja = so.Bandeja(RECURSOS / "clawd.ico", "Clawd")
         except OSError:
             self.bandeja = None
         self.root.after(1500, self.saludo_inicial)
@@ -2036,6 +2036,9 @@ class Clawd:
         dt = min(ahora - self.ultimo, 0.05)
         self.ultimo = ahora
         self.sondear_sistema(ahora)
+        if self.bandeja and self.bandeja.clic_pendiente:
+            self.bandeja.clic_pendiente = False
+            self.abrir_menu_bandeja()
         visible = not (self.var_escondido.get() or
                        (self.pantalla_completa and self.cfg["esconder_pantalla_completa"]))
         if visible != self.visible:
