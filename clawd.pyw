@@ -13,6 +13,7 @@ import re
 import sys
 import time
 import tkinter as tk
+import traceback
 from datetime import date
 from pathlib import Path
 from tkinter import simpledialog
@@ -33,6 +34,7 @@ MX, MY = 7, 19                 # dónde cae la celda (0, 0) local dentro de la v
 SZ = S * PX                    # lado de la ventana en píxeles
 M = MX * PX                    # cuánto puede salirse la ventana para que el cuerpo toque las esquinas
 FOTOGRAMA_MS = 16              # ~60 fps
+FOTOGRAMA = 1 / 60             # duración exacta de un fotograma (s)
 
 ORANGE, SOMBRA, LADO, OSCURO, EYE = "#D97757", "#B9603F", "#C96A49", "#93472B", "#1F1E1D"
 LUZ_DE = {ORANGE: "#E99476", SOMBRA: "#CB7454", LADO: "#DA8262", OSCURO: "#A6563A"}      # cara de arriba
@@ -47,7 +49,9 @@ PI = math.pi
 # Hacia dónde se mueve en pantalla al andar "hacia delante" (dir=1) en cada superficie.
 # Con dir=1 recorre la pantalla: suelo → pared derecha (sube) → techo → pared izquierda (baja) → suelo.
 VEC = {"suelo": (1, 0), "pared_der": (0, -1), "techo": (-1, 0), "pared_izq": (0, 1), "ventana": (1, 0)}
-PISOS = ("suelo", "ventana")   # superficies en las que está de pie (el borde de arriba de una ventana cuenta)
+PISOS = ("suelo", "ventana")
+ANGULO = {"suelo": 0, "ventana": 0, "pared_der": -90, "pared_izq": 90, "techo": 180}
+GIRO_SUPERFICIE = 0.2          # segundos que tarda en girarse al pasar de una superficie a otra   # superficies en las que está de pie (el borde de arriba de una ventana cuenta)
 ESQUINA = {  # (superficie, extremo al que llega) → (nueva superficie, extremo en el que aparece)
     ("suelo", "max"): ("pared_der", "max"), ("suelo", "min"): ("pared_izq", "max"),
     ("pared_der", "min"): ("techo", "max"), ("pared_der", "max"): ("suelo", "max"),
@@ -225,6 +229,9 @@ GALLETA, CHIPS, CARTON, CARTON_OSC, CARTON_CLARO = "#C68E4E", "#5B3A1E", "#C8A26
 TAZA, CAFE_C, BLANCO = "#F4F1EA", "#5B3A1E", "#F4F1EA"
 NOTAS = ["#F2C14E", "#E84393", "#7FC8F8"]
 CORAZON = [(1, 0), (3, 0), (0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (1, 2), (2, 2), (3, 2), (2, 3)]
+NOMBRES_AJUSTES = {"textos": "Frases", "raton": "Reacciones al ratón", "reaccionar_apps": "Reaccionar a lo que haces",
+                   "ventanas": "Subirse a las ventanas", "esconder_pantalla_completa": "Esconderse con pantalla completa",
+                   "disfraces": "Disfrazarse solo (y gorros de temporada)"}
 MULT_ACTIVIDAD = {"tranquilo": 0.45, "normal": 1.0, "hiperactivo": 2.2}
 
 
@@ -453,10 +460,13 @@ class Clawd:
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.attributes("-transparentcolor", KEY)
-        self.canvas = tk.Canvas(self.root, width=SZ, height=SZ, bg=KEY, highlightthickness=0, cursor="hand2")
-        self.canvas.pack()
-
         self.left, self.top, self.right, self.bottom = so.area_de_trabajo()
+        # Una sola capa transparente fija del tamaño de la pantalla: Clawd se dibuja dentro y la ventana no se
+        # mueve nunca. Mover la ventana y redibujarla son dos pasos que Windows no hace a la vez: daba tirones.
+        ancho, alto = self.right - self.left, self.bottom - self.top
+        self.canvas = tk.Canvas(self.root, width=ancho, height=alto, bg=KEY, highlightthickness=0, cursor="hand2")
+        self.canvas.pack()
+        self.root.geometry(f"{ancho}x{alto}+{self.left}+{self.top}")
         self.x = float(random.randint(self.left, self.right - SZ))
         self.y = float(self.top - MY * PX)         # empieza arriba y cae
         self.vx = self.vy = 0.0
@@ -488,6 +498,8 @@ class Clawd:
         self.canvas.bind("<Button-3>", lambda e: self.menu.tk_popup(e.x_root, e.y_root))
 
         self.hilo = Hilo(self)
+        self.cerrado = False
+        self.root.report_callback_exception = self.registrar_error
         self.medidor_cpu = so.MedidorCPU()
         self.t_sondeo_ventanas = self.t_sondeo_pc = 0.0
         try:
@@ -551,6 +563,14 @@ class Clawd:
         self.encadenar = 0            # telarañas que aún lanzará en el aire antes de caer
         self.espera_armario = random.uniform(300, 600)   # el primer disfraz, no antes de 5-10 min
         self.sin_sombrero = False     # se ha quitado el gorro de temporada
+        self.rot_ini, self.rot_t = 0.0, 0.0      # giro suave pendiente al cambiar de superficie (grados, s)
+        self.inclinacion, self.vel_incl = 0.0, 0.0   # balanceo tipo péndulo (grados, grados/s)
+        self.vel_arrastre = 0.0       # velocidad horizontal del ratón mientras lo llevas
+        self.choque_lado = 0.0        # aplastamiento al rebotar contra un lado (0..1)
+        self.desliz = [0.0, 0.0]      # px que la ventana aún tiene que recorrer tras recolocarse (se desliza, no salta)
+        self.suave_cuerpo = None      # estiramiento y desplazamiento del cuerpo ya suavizados
+        self.suave_partes = None      # brazos, patas y ojos ya suavizados
+        self.dt_ultimo = 1.0
 
     # ---------- posición ----------
     def limites(self):
@@ -575,9 +595,16 @@ class Clawd:
         elif s == "ventana" and self.plataforma:
             self.y = float(self.plataforma[3] - SZ)
 
+    def girar_suave(self, antes, despues):
+        """El dibujo pasa de una orientación a otra en GIRO_SUPERFICIE segundos en vez de saltar."""
+        d = (ANGULO.get(antes or "suelo", 0) - ANGULO.get(despues or "suelo", 0) + 180) % 360 - 180
+        if d:
+            self.rot_ini, self.rot_t = float(d), GIRO_SUPERFICIE
+
     def poner_en(self, superficie, extremo=None):
         self.encadenar = 0
         antes = self.centro_en_pantalla()
+        self.girar_suave(self.superficie, superficie)
         self.superficie = superficie
         self.vx = self.vy = 0.0
         self.pegar()
@@ -589,10 +616,14 @@ class Clawd:
         else:
             y = self.y + antes[1] - ahora[1]
             self.y = (ymax if extremo == "max" else ymin) if extremo else max(ymin, min(y, ymax))
+        despues = self.centro_en_pantalla()
+        self.desliz[0] += antes[0] - despues[0]          # lo que se haya movido el cuerpo, que lo recorra poco a poco
+        self.desliz[1] += antes[1] - despues[1]
 
     def recolocar_de_pie(self):
         """Pasa a dibujarse de pie (en el aire) sin que el cuerpo salte de sitio."""
         cx, cy = self.centro_en_pantalla()
+        self.girar_suave(self.superficie, None)
         self.superficie, self.plataforma = None, None
         self.colgado, self.fase_colgar = 0.0, None
         self.x, self.y = cx - (7 + MX) * PX, cy - (3.5 + MY) * PX
@@ -614,12 +645,13 @@ class Clawd:
         if self.parpadeo > 0:
             p["ojo_h"] = max(0.3, 2 * abs(2 * self.parpadeo / 0.16 - 1))
 
-        if self.arrastre and self.arrastre["suelto"]:             # colgando: patalea
-            p["vista"] = "frente"
-            p["sy"], p["sx"] = 1.08, 0.94
-            p["lift"] = [0.4 + 0.4 * onda(t, 3, i * 1.7) for i in range(4)]
-            self.brazos(p, onda(t, 2.4) * 0.7 - 0.6, onda(t, 2.4, 2) * 0.7 - 0.6)
-            p["ojo_h"] = 2.0
+        if self.arrastre and self.arrastre["suelto"]:             # colgando: brazos y patas cuelgan y se mecen
+            p["vista"] = self.vista if self.vista in ("3/4", "frente", "lado") else "3/4"
+            s = min(abs(self.vel_arrastre) / 1500, 1.0) * 0.12
+            p["sy"], p["sx"] = 1.08 + s, 0.94 - s * 0.5
+            p["lift"] = [0.15 + 0.15 * onda(t, 1.6, i * 1.7) for i in range(4)]
+            self.brazos(p, 0.9 + 0.35 * onda(t, 1.4), 0.9 + 0.35 * onda(t, 1.4, 2))
+            p["ojo_h"], p["ojo"] = 2.0, [0.0, 0.2]
         elif e == "telarana":                                     # brazo estirado hacia el hilo
             p["vista"], p["mira"] = "3/4", self.dir
             cu = self.cuerda
@@ -739,6 +771,34 @@ class Clawd:
             p["by"] -= 0.35 * s
         if self.botecito > 0:
             p["by"] -= 0.6 * math.sin(PI * self.botecito / 0.3)
+        if self.choque_lado > 0:
+            p["sx"] *= 1 - 0.3 * self.choque_lado
+            p["sy"] *= 1 + 0.15 * self.choque_lado
+        # sin saltos entre fotogramas: estiramiento y posición del cuerpo van hacia su valor en ~40 ms
+        objetivo = [p["sx"], p["sy"], p["bx"], p["by"]]
+        k = 1 - math.exp(-28 * self.dt_ultimo)
+        self.suave_cuerpo = (objetivo if self.suave_cuerpo is None
+                             else [a + (b - a) * k for a, b in zip(self.suave_cuerpo, objetivo)])
+        p["sx"], p["sy"], p["bx"], p["by"] = self.suave_cuerpo
+        v = VISTAS[p["vista"]]
+        partes = {"lift": p["lift"], "abrir": p["abrir"], "slide": p["slide"], "ojo": p["ojo"]}
+        for nombre in ("brazo_a", "brazo_b"):
+            b = p.get(nombre, v[nombre])
+            partes[nombre] = list(b[0]) if b else None
+        antes = self.suave_partes
+        if antes and antes["vista"] == p["vista"] and antes["mira"] == p["mira"]:   # misma vista: sin saltos
+            k = 1 - math.exp(-40 * self.dt_ultimo)
+            for clave, val in partes.items():
+                previo = antes.get(clave)
+                if val is not None and previo is not None and len(previo) == len(val):
+                    partes[clave] = [a + (b - a) * k for a, b in zip(previo, val)]
+        partes["vista"], partes["mira"] = p["vista"], p["mira"]
+        self.suave_partes = partes
+        p["lift"], p["abrir"], p["slide"], p["ojo"] = partes["lift"], partes["abrir"], partes["slide"], partes["ojo"]
+        for nombre in ("brazo_a", "brazo_b"):
+            b = p.get(nombre, v[nombre])
+            if b and partes[nombre]:
+                p[nombre] = (tuple(partes[nombre]), b[1])
         if self.cafeina > 0:                                      # con cafeína: ojos abiertos y tiembla
             if p["ojo_h"] > 1:
                 p["ojo_h"] = max(p["ojo_h"], 2.3)
@@ -807,19 +867,67 @@ class Clawd:
             (p["delante"] if math.sin(a) > 0 else p["detras"]).append(cuadro)
 
     # ---------- dibujo ----------
+    def forma(self, tipo, coords, color):
+        """Reutiliza las figuras del fotograma anterior (moverlas es más barato que borrarlas y crearlas)."""
+        c, i = self.canvas, self.uso[tipo]
+        self.uso[tipo] += 1
+        pool = self.figuras[tipo]
+        if i < len(pool):
+            item, antes, visible = pool[i]
+            c.coords(item, *coords)
+            if antes != color:
+                c.itemconfigure(item, fill=color)
+            if not visible:
+                c.itemconfigure(item, state="normal")
+            pool[i] = (item, color, True)
+        else:
+            item = (c.create_rectangle(*coords, fill=color, width=0) if tipo == "r"
+                    else c.create_polygon(*coords, fill=color, outline=""))
+            pool.append((item, color, True))
+
     def dibujar(self, p):
         c = self.canvas
-        c.delete("all")
+        reusar = hasattr(c, "coords")              # las pruebas usan un lienzo falso que solo sabe crear
+        if reusar:
+            if not hasattr(self, "figuras"):
+                self.figuras = {"r": [], "p": []}
+            self.uso = {"r": 0, "p": 0}
+        else:
+            c.delete("all")
         sx, sy, bx, by, mira = p["sx"], p["sy"], p["bx"], p["by"], p["mira"]
         sup = self.superficie or "suelo"
+        ox, oy = getattr(self, "origen", (0, 0))   # dónde está Clawd dentro de la capa de pantalla completa
+        k = self.rot_t / GIRO_SUPERFICIE
+        u, v = girar_punto(sup, 7 + MX, 3.5 + MY)
+        centro = (ox + u * PX, oy + v * PX)
+        giros = []                                 # (coseno, seno, pivote x, pivote y), en este orden
+        if abs(self.rot_ini * k * k) > 0.3:       # cambio de superficie: gira sobre el centro del cuerpo y frena al final
+            giros.append((math.radians(self.rot_ini * k * k), *centro))
+        if abs(self.inclinacion) > 0.3:           # balanceo: colgando, sobre el punto por el que lo coges
+            a = self.arrastre
+            giros.append((math.radians(self.inclinacion),
+                          *((ox + a["dx"], oy + a["dy"]) if a and a["suelto"] else centro)))
+        giros = [(math.cos(g), math.sin(g), gx, gy) for g, gx, gy in giros]
+        rotar = bool(giros)
 
         def rect(x0, y0, x1, y1, color):
             if mira < 0:
                 x0, x1 = COLS - x1, COLS - x0
             X0, Y0 = girar_punto(sup, x0 + MX, y0 + MY)
             X1, Y1 = girar_punto(sup, x1 + MX, y1 + MY)
-            c.create_rectangle(round(min(X0, X1) * PX), round(min(Y0, Y1) * PX),
-                               round(max(X0, X1) * PX), round(max(Y0, Y1) * PX), fill=color, width=0)
+            if not rotar:
+                caja = (ox + round(min(X0, X1) * PX), oy + round(min(Y0, Y1) * PX),
+                        ox + round(max(X0, X1) * PX), oy + round(max(Y0, Y1) * PX))
+                self.forma("r", caja, color) if reusar else c.create_rectangle(*caja, fill=color, width=0)
+                return
+            puntos = []
+            for X, Y in ((X0, Y0), (X1, Y0), (X1, Y1), (X0, Y1)):
+                x, y = ox + X * PX, oy + Y * PX
+                for ca, sa, gx, gy in giros:
+                    dx, dy = x - gx, y - gy
+                    x, y = gx + dx * ca - dy * sa, gy + dx * sa + dy * ca
+                puntos += [x, y]
+            self.forma("p", puntos, color) if reusar else c.create_polygon(puntos, fill=color, outline="")
 
         def T(x, y):            # estira/aplasta el cuerpo desde su base (y=7, centro x=7)
             return 7 + (x - 7) * sx + bx, 7 + (y - 7) * sy + by
@@ -863,6 +971,13 @@ class Clawd:
             bloque(*brazo_b)
         for r in p["delante"]:
             rect(*r)
+        if reusar:                                 # las figuras que sobran este fotograma, ocultas
+            for tipo, pool in self.figuras.items():
+                for j in range(self.uso[tipo], len(pool)):
+                    item, color, visible = pool[j]
+                    if visible:
+                        c.itemconfigure(item, state="hidden")
+                        pool[j] = (item, color, False)
 
     # ---------- comportamiento ----------
     def cambiar(self, estado, desde_menu=False):
@@ -942,6 +1057,10 @@ class Clawd:
             self.vy += GRAVEDAD * dt
             self.x += self.vx * dt
             self.y += self.vy * dt
+            if abs(self.vx) > 60:
+                self.dir = self.mira = 1 if self.vx > 0 else -1
+            if not self.dormido_cayendo:
+                self.vista = "3/4"
             if self.vy > 0 and self.aterrizar_en_ventana(y_antes):
                 return
             if (self.encadenar > 0 and self.vy > -150 and self.estado == "andar" and not self.dormido_cayendo
@@ -957,6 +1076,7 @@ class Clawd:
                     self.hablar(random.choice(["¡Me agarro!", "¡Pegado como una lapa!"]))
                     return
                 self.x = max(xmin, min(self.x, xmax))
+                self.choque_lado = min(1.0, abs(self.vx) / 500)
                 self.vx = -self.vx * 0.5
             if self.y + MY * PX <= self.top:
                 if self.vy < -600 and not self.dormido_cayendo:
@@ -1011,6 +1131,20 @@ class Clawd:
         self.fase_teclas += dt * 2 * PI * (3.2 + 1.2 * onda(self.t, 0.23))
         self.t_disfraz -= dt
         self.cafeina = max(0.0, self.cafeina - dt)
+        self.rot_t = max(0.0, self.rot_t - dt)
+        self.dt_ultimo = dt
+        self.desliz = [d * math.exp(-18 * dt) for d in self.desliz]
+        self.choque_lado = max(0.0, self.choque_lado - dt * 5)
+        if self.arrastre and self.arrastre["suelto"]:
+            self.vel_arrastre *= math.exp(-6 * dt)          # si paras el ratón, deja de balancearse poco a poco
+            objetivo = self.vel_arrastre * 0.022            # cuelga como un péndulo: se queda atrás
+        elif self.superficie is None:
+            objetivo = self.vx * 0.012                      # en el aire se inclina hacia donde va
+        else:
+            objetivo = 0.0
+        objetivo = max(-35.0, min(35.0, objetivo))
+        self.vel_incl += ((objetivo - self.inclinacion) * 90 - self.vel_incl * 9) * dt   # muelle con rebote
+        self.inclinacion = max(-45.0, min(45.0, self.inclinacion + self.vel_incl * dt))
         self.espera_armario -= dt
         self.aplastar = max(0.0, self.aplastar - dt * 4)
         self.cambio_vista = max(0.0, self.cambio_vista - dt)
@@ -1340,10 +1474,7 @@ class Clawd:
         a.add_checkbutton(label="Pausar", variable=self.var_pausa, command=self.al_pausar)
         a.add_checkbutton(label="Esconder", variable=self.var_escondido)
         a.add_separator()
-        nombres = {"textos": "Frases", "raton": "Reacciones al ratón", "reaccionar_apps": "Reaccionar a lo que haces",
-                   "ventanas": "Subirse a las ventanas", "esconder_pantalla_completa": "Esconderse con pantalla completa",
-                   "disfraces": "Disfrazarse solo (y gorros de temporada)"}
-        for clave, etiqueta in nombres.items():
+        for clave, etiqueta in NOMBRES_AJUSTES.items():
             a.add_checkbutton(label=etiqueta, variable=self.vars[clave], command=lambda c=clave: self.cambiar_ajuste(c))
         nivel = tk.Menu(a, tearoff=0)
         for n in ("tranquilo", "normal", "hiperactivo"):
@@ -1372,8 +1503,20 @@ class Clawd:
             self.hablar("No llevo nada puesto.")
 
     def abrir_menu_bandeja(self):
-        x, y = so.cursor()
-        self.menu_ajustes.tk_popup(x, y)
+        def alternar(var, despues):
+            return lambda: (var.set(not var.get()), despues())
+        ops = [("Pausar", self.pausado, alternar(self.var_pausa, self.al_pausar)),
+               ("Esconder", self.var_escondido.get(), alternar(self.var_escondido, lambda: None)), None]
+        ops += [(texto, self.cfg[clave], alternar(self.vars[clave], lambda c=clave: self.cambiar_ajuste(c)))
+                for clave, texto in NOMBRES_AJUSTES.items()]
+        ops.append(None)
+        ops += [(f"Actividad: {n}", self.cfg["actividad"] == n,
+                 lambda n=n: (self.var_actividad.set(n), self.cambiar_ajuste("actividad")))
+                for n in ("tranquilo", "normal", "hiperactivo")]
+        ops += [None, ("Mi cumpleaños…", False, self.pedir_cumpleanos),
+                ("Arrancar con Windows", self.var_arranque.get(), alternar(self.var_arranque, self.cambiar_arranque)),
+                None, ("Salir", False, self.salir)]
+        self.bandeja.mostrar_menu(ops)
 
     def cambiar_ajuste(self, clave):
         self.cfg[clave] = self.var_actividad.get() if clave == "actividad" else self.vars[clave].get()
@@ -1415,7 +1558,17 @@ class Clawd:
             self.hablar(f"¡Apuntado! El {self.cfg['cumpleanos']} lo celebramos.")
         so.guardar_config(self.cfg)
 
+    def registrar_error(self, *info):
+        """Los errores se guardan en errores.log (junto a la configuración) en vez de perderse sin consola."""
+        try:
+            with open(so.RUTA_CONFIG.with_name("errores.log"), "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S\n") + "".join(traceback.format_exception(*info)) + "\n")
+        except OSError:
+            pass
+
     def salir(self):
+        self.cerrado = True
+        so.reloj_preciso(False)
         if self.bandeja:
             self.bandeja.quitar()
         self.root.destroy()
@@ -2032,13 +2185,25 @@ class Clawd:
         self.linea = (pie_x, float(self.top), pie_x, pie_y)
 
     def bucle(self):
+        try:
+            self.fotograma()
+        except Exception:                                # un fallo no debe dejar a Clawd parado: se apunta y sigue
+            self.registrar_error(*sys.exc_info())
+        if not self.cerrado:
+            self.root.after(max(1, int((getattr(self, "proximo", 0) - time.perf_counter()) * 1000)), self.bucle)
+
+    def fotograma(self):
         ahora = time.perf_counter()
         dt = min(ahora - self.ultimo, 0.05)
         self.ultimo = ahora
+        # el siguiente fotograma, a su hora exacta (60 por segundo), y no "16 ms después de acabar este"
+        self.proximo = max(getattr(self, "proximo", ahora) + FOTOGRAMA, ahora + 0.002)
         self.sondear_sistema(ahora)
         if self.bandeja and self.bandeja.clic_pendiente:
             self.bandeja.clic_pendiente = False
             self.abrir_menu_bandeja()
+            if self.cerrado:
+                return
         visible = not (self.var_escondido.get() or
                        (self.pantalla_completa and self.cfg["esconder_pantalla_completa"]))
         if visible != self.visible:
@@ -2053,10 +2218,9 @@ class Clawd:
         if visible:
             self.avanzar(dt)
             self.hilo.mostrar(self.linea)
+            self.origen = (round(self.x + self.desliz[0]) - self.left, round(self.y + self.desliz[1]) - self.top)
             self.dibujar(self.pose())
-            self.root.geometry(f"{SZ}x{SZ}+{int(self.x)}+{int(self.y)}")
             self.colocar_bocadillo()
-        self.root.after(FOTOGRAMA_MS, self.bucle)
 
     def sondear_sistema(self, ahora):
         """Ratón cada fotograma; ventanas cada poco; inactividad, app, CPU y pantalla completa cada segundo."""
@@ -2139,14 +2303,20 @@ class Clawd:
                 return
             self.recolocar_de_pie()
             self.cuerda, self.encadenar = None, 0
+            self.vel_arrastre = 0.0
             a.update(suelto=True, dx=e.x_root - self.x, dy=e.y_root - self.y)
             self.historial = [(time.perf_counter(), self.x, self.y)]
             self.estado = "andar"
             self.vx = self.vy = 0.0
             self.preparar_salto = 0.0
             self.dormido_cayendo = False
-        self.x, self.y = float(e.x_root - a["dx"]), float(e.y_root - a["dy"])
-        self.historial = (self.historial + [(time.perf_counter(), self.x, self.y)])[-6:]
+        ahora = time.perf_counter()
+        x_nuevo = float(e.x_root - a["dx"])
+        t_antes, x_antes, _ = self.historial[-1]
+        if ahora - t_antes > 0.001:
+            self.vel_arrastre = 0.6 * self.vel_arrastre + 0.4 * (x_nuevo - x_antes) / (ahora - t_antes)
+        self.x, self.y = x_nuevo, float(e.y_root - a["dy"])
+        self.historial = (self.historial + [(ahora, self.x, self.y)])[-8:]
 
     def soltar(self, e):
         a, self.arrastre = self.arrastre, None
@@ -2159,17 +2329,22 @@ class Clawd:
             else:
                 self.hablar()
             return
-        (t0, xa, ya), (t1, xb, yb) = self.historial[0], self.historial[-1]
-        if t1 - t0 > 0.005:                                      # lo lanza con la velocidad del ratón
-            self.vx = max(-2000.0, min(2000.0, (xb - xa) / (t1 - t0)))
-            self.vy = max(-2000.0, min(2000.0, (yb - ya) / (t1 - t0)))
-            if self.vx:
-                self.dir = 1 if self.vx > 0 else -1
+        self.vx = self.vy = 0.0
+        ahora = time.perf_counter()
+        recientes = [h for h in self.historial if ahora - h[0] < 0.1]    # solo los últimos 100 ms
+        if len(recientes) >= 2 and ahora - recientes[-1][0] < 0.06:      # si lo paraste antes de soltar, cae sin más
+            (t0, xa, ya), (t1, xb, yb) = recientes[0], recientes[-1]
+            if t1 - t0 > 0.005:                                          # lo lanza con la velocidad del ratón
+                self.vx = max(-2000.0, min(2000.0, (xb - xa) / (t1 - t0)))
+                self.vy = max(-2000.0, min(2000.0, (yb - ya) / (t1 - t0)))
+        if self.vx:
+            self.dir = 1 if self.vx > 0 else -1
 
 
 if __name__ == "__main__":
     if not so.instancia_unica():                         # ya hay un Clawd abierto
         sys.exit(0)
+    so.reloj_preciso()
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # para que coincidan píxeles de tk y de Windows
     except (AttributeError, OSError):

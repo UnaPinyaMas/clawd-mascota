@@ -45,6 +45,12 @@ kernel32.CreateMutexW.restype = wt.HANDLE
 kernel32.GetModuleHandleW.restype = wt.HMODULE
 
 
+def reloj_preciso(activar=True):
+    """Reloj de Windows a 1 ms. Por defecto va a 15,6 ms y un "espera 16 ms" acaba siendo 31 ms (~32 fps)."""
+    winmm = ctypes.windll.winmm
+    (winmm.timeBeginPeriod if activar else winmm.timeEndPeriod)(1)
+
+
 def area_de_trabajo():
     r = wt.RECT()
     user32.SystemParametersInfoW(48, 0, ctypes.byref(r), 0)  # SPI_GETWORKAREA
@@ -319,6 +325,11 @@ class _NOTIFYICONDATAW(ctypes.Structure):
 
 
 user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+user32.CreatePopupMenu.restype = wt.HMENU
+user32.AppendMenuW.argtypes = [wt.HMENU, wt.UINT, ctypes.c_size_t, wt.LPCWSTR]
+user32.TrackPopupMenu.argtypes = [wt.HMENU, wt.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HWND, wt.LPVOID]
+user32.DestroyMenu.argtypes = [wt.HMENU]
+user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 shell32.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(_NOTIFYICONDATAW)]
 _MSG_BANDEJA = 0x8001                                # WM_APP + 1
 
@@ -361,6 +372,24 @@ class Bandeja:
         except Exception:                            # un error aquí no debe tumbar a Clawd
             pass
         return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+    def mostrar_menu(self, opciones):
+        """Menú nativo de Windows junto al icono. opciones: [(texto, marcado, acción) o None para una raya].
+        Es nativo porque un menú de Tk abierto desde la bandeja a veces no se cierra y deja a Clawd parado."""
+        menu = user32.CreatePopupMenu()
+        for i, op in enumerate(opciones, 1):
+            if op is None:
+                user32.AppendMenuW(menu, 0x800, 0, None)                    # MF_SEPARATOR
+            else:
+                user32.AppendMenuW(menu, 0x8 if op[1] else 0, i, op[0])     # MF_CHECKED / MF_STRING
+        p = wt.POINT()
+        user32.GetCursorPos(ctypes.byref(p))
+        user32.SetForegroundWindow(self.hwnd)                               # sin esto el menú no se cierra al pinchar fuera
+        elegido = user32.TrackPopupMenu(menu, 0x100 | 0x80 | 0x20 | 0x2, p.x, p.y, 0, self.hwnd, None)
+        user32.PostMessageW(self.hwnd, 0, 0, 0)                             # WM_NULL: cierre limpio
+        user32.DestroyMenu(menu)
+        if elegido:
+            opciones[elegido - 1][2]()
 
     def quitar(self):
         shell32.Shell_NotifyIconW(2, ctypes.byref(self.nid))  # NIM_DELETE
