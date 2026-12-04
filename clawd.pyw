@@ -502,6 +502,7 @@ class Clawd:
         self.root.report_callback_exception = self.registrar_error
         self.medidor_cpu = so.MedidorCPU()
         self.t_sondeo_ventanas = self.t_sondeo_pc = 0.0
+        self.plataformas_frescas = False   # la lista de ventanas se ha leído en este fotograma
         try:
             self.bandeja = so.Bandeja(RECURSOS / "clawd.ico", "Clawd")
         except OSError:
@@ -1594,6 +1595,15 @@ class Clawd:
     def seguir_ventana(self):
         """Si la ventana se mueve, Clawd va con ella; si desaparece o queda tapada, se cae."""
         pl = self.plataforma
+        if pl and not self.plataformas_frescas:
+            # entre lecturas de la lista, mira solo su ventana cada fotograma para ir pegado a ella sin retraso
+            r = so.rect_ventana(pl[0])
+            if r and (r[0], r[1]) != (pl[4], pl[3]):
+                dx, dy = r[0] - pl[4], r[1] - pl[3]
+                self.x += dx
+                self.y += dy
+                self.plataforma = (pl[0], pl[1] + dx, pl[2] + dx, r[1], r[0])
+            return
         cx = self.centro_en_pantalla()[0]
         nueva = None
         if pl:
@@ -2226,10 +2236,12 @@ class Clawd:
         """Ratón cada fotograma; ventanas cada poco; inactividad, app, CPU y pantalla completa cada segundo."""
         try:
             self.raton_antes, self.raton = self.raton, so.cursor()
+            self.plataformas_frescas = False
             if ahora >= self.t_sondeo_ventanas:
                 self.t_sondeo_ventanas = ahora + (0.06 if self.superficie == "ventana" else 0.25)
                 self.plataformas = (so.plataformas(so.ventanas_visibles(os.getpid()), self.top)
                                     if self.cfg["ventanas"] else [])
+                self.plataformas_frescas = True
             if ahora >= self.t_sondeo_pc:
                 self.t_sondeo_pc = ahora + 1.0
                 self.inactivo = so.segundos_inactivo()

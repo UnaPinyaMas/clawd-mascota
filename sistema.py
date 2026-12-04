@@ -78,6 +78,14 @@ def _rect(hwnd):
     return r.left, r.top, r.right, r.bottom
 
 
+def rect_ventana(hwnd):
+    """Dónde está ahora una ventana concreta, o None si ya no se ve. Es barato: se puede llamar cada fotograma."""
+    if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+        return None
+    l, t, r, b = _rect(hwnd)
+    return (l, t, r, b) if r > l else None
+
+
 def _oculta(hwnd):
     v = ctypes.c_int(0)
     dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(v), ctypes.sizeof(v))         # DWMWA_CLOAKED
